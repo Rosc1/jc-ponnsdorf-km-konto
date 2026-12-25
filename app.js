@@ -10,30 +10,34 @@
 
   /* ---------- data layer: Supabase or local demo ---------- */
   const cfg = window.KM_CONFIG || {};
-  const online = !!(cfg.url && cfg.anonKey && window.supabase);
-  const sb = online ? window.supabase.createClient(cfg.url, cfg.anonKey) : null;
+  const online = !!(cfg.url && cfg.anonKey);
+  // direct REST calls to Supabase (no SDK, nothing stored in the browser)
+  async function rest(path, opt) {
+    opt = opt || {};
+    const r = await fetch(cfg.url + '/rest/v1/' + path, Object.assign({}, opt, {headers: {apikey: cfg.anonKey, Authorization: 'Bearer ' + cfg.anonKey, 'Content-Type': 'application/json', Prefer: 'return=representation'}}));
+    if (!r.ok) { let m = r.status + ''; try { m = (await r.json()).message || m; } catch (e) {} throw new Error(m); }
+    return r.status === 204 ? null : r.json();
+  }
   const T = {members: 'jc_members', trips: 'jc_trips', events: 'jc_events'};
   const mem = {}; // demo mode only: data lives in memory until the page is closed
   const local = { get(k) { return (mem[k] || []).slice(); }, set(k, v) { mem[k] = v; } };
   const db = {
     async list(k) {
       if (!online) return local.get(k);
-      const {data, error} = await sb.from(T[k]).select('*');
-      if (error) throw error; return data;
+      return rest(T[k] + '?select=*');
     },
     async add(k, row) {
       row = Object.assign({id: uid(), created_at: new Date().toISOString()}, row);
       if (!online) { const a = local.get(k); a.push(row); local.set(k, a); return row; }
-      const {data, error} = await sb.from(T[k]).insert(row).select().single();
-      if (error) throw error; return data;
+      return (await rest(T[k], {method: 'POST', body: JSON.stringify(row)}))[0];
     },
     async update(k, id, patch) {
       if (!online) { local.set(k, local.get(k).map(r => r.id === id ? Object.assign(r, patch) : r)); return; }
-      const {error} = await sb.from(T[k]).update(patch).eq('id', id); if (error) throw error;
+      await rest(T[k] + '?id=eq.' + encodeURIComponent(id), {method: 'PATCH', body: JSON.stringify(patch)});
     },
     async remove(k, id) {
       if (!online) { local.set(k, local.get(k).filter(r => r.id !== id)); return; }
-      const {error} = await sb.from(T[k]).delete().eq('id', id); if (error) throw error;
+      await rest(T[k] + '?id=eq.' + encodeURIComponent(id), {method: 'DELETE'});
     }
   };
 
@@ -47,7 +51,9 @@
     } catch (err) { loadErr = err.message || String(err); }
     render();
   }
-  if (online) sb.channel('km').on('postgres_changes', {event: '*', schema: 'public'}, () => load()).subscribe();
+  // keep everyone in sync: refresh every 20 s and when the app comes back to the foreground
+  const busyForm = () => document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+  if (online) { setInterval(() => { if (!document.hidden && !busyForm()) load(); }, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); }); }
 
   /* ---------- fairness: who should drive next ---------- */
   const name = id => (S.allMembers || []).find(m => m.id === id)?.name || 'Unbekannt';
