@@ -40,7 +40,8 @@
   let S = {members: [], trips: [], events: []}, tab = 'home', tripMode = 'self', loadErr = null;
   async function load() {
     try {
-      const [m, t, e] = await Promise.all([db.list('members'), db.list('trips'), db.list('events')]);
+      const to = new Promise((_, rej) => setTimeout(() => rej(new Error('Zeitüberschreitung')), 10000));
+      const [m, t, e] = await Promise.race([Promise.all([db.list('members'), db.list('trips'), db.list('events')]), to]);
       S.members = m.filter(x => !x.archived).sort((a, b) => a.name.localeCompare(b.name, 'de'));
       S.allMembers = m; S.trips = t; S.events = e; loadErr = null;
     } catch (err) { loadErr = err.message || String(err); }
