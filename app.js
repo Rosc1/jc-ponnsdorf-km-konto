@@ -90,7 +90,7 @@
   function vHome() {
     const b = balances(), max = Math.max(1, ...b.map(x => x.km)), nx = suggest(today())[0];
     const upcoming = S.events.filter(e => !e.done && e.date >= today()).sort((a, c) => a.date.localeCompare(c.date))[0];
-    let h = '';
+    let h = `<div class="hero"><img src="logo.png" alt="Logo Jugendclub Ponnsdorf"></div>`;
     if (nx) h += `<div class="card next"><div class="muted">Als Nächstes wäre dran</div><b>${esc(nx.name)}</b><div class="muted">${esc(why(nx))}</div></div>`;
     if (upcoming) {
       const who = upcoming.assigned_member_id ? `fährt: <b>${esc(name(upcoming.assigned_member_id))}</b>` : `noch kein Fahrer. Vorschlag: <b>${esc((suggest(upcoming.date, upcoming.id)[0] || {}).name || '–')}</b>`;
